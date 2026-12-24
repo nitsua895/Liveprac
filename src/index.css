@@ -25,31 +25,8 @@
   --cue-text: rgb(240, 200, 150);
 }
 
-/* Cue colour is semantic, not themed: the point is to tell what kind of alert
-   it is from peripheral vision without reading the words. The accent theme
-   still governs the rest of the UI. Pushed vibrant on purpose — this needs
+/* Cue colour is fixed, not themed. The accent theme still governs the rest of the UI. Pushed vibrant on purpose — this needs
    to register from across a room, not just up close at the table. */
-[data-tone='pressure'] {
-  --vignette-soft: rgba(210, 130, 40, 0.72);
-  --vignette-flash: rgba(240, 158, 60, 0.95);
-  --cue-border: rgba(240, 158, 60, 0.7);
-  --cue-text: rgb(255, 205, 140);
-}
-
-[data-tone='love'] {
-  --vignette-soft: rgba(220, 40, 55, 0.72);
-  --vignette-flash: rgba(255, 70, 90, 0.95);
-  --cue-border: rgba(255, 70, 90, 0.7);
-  --cue-text: rgb(255, 165, 175);
-}
-
-[data-tone='flag'] {
-  --vignette-soft: rgba(40, 120, 220, 0.72);
-  --vignette-flash: rgba(70, 155, 255, 0.95);
-  --cue-border: rgba(70, 155, 255, 0.7);
-  --cue-text: rgb(165, 205, 255);
-}
-
 [data-tone='next'] {
   --vignette-soft: rgba(130, 70, 230, 0.72);
   --vignette-flash: rgba(165, 110, 255, 0.95);
@@ -57,7 +34,7 @@
   --cue-text: rgb(210, 180, 255);
 }
 
-/* Alternate accent palettes. Cue colours are semantic (see [data-tone] above)
+/* Alternate accent palettes. Cue colours are fixed (see [data-tone] above)
    and deliberately ignore these — only the UI chrome changes.
    Toggle from Settings; see src/lib/theme.ts. */
 :root[data-accent='violet'] {
@@ -142,7 +119,7 @@
    in peripheral vision, not draw the eye directly. The box-shadow lives on
    this base class unconditionally so opacity transitions have something to
    fade to/from; a separate one-shot flash layer (below) pops on top of it
-   whenever a new cue arrives, so a second signal never gets lost under an
+   whenever a new cue arrives, so a second cue never gets lost under an
    already-showing one. */
 .ambient-vignette {
   box-shadow: inset 0 0 min(24vw, 260px) min(6vw, 64px) var(--vignette-soft);
@@ -724,7 +701,6 @@ button:disabled { cursor: not-allowed; opacity: 0.4; }
 }
 .readiness-item.ready .readiness-dot { background: var(--color-accent-400); box-shadow: 0 0 10px var(--color-accent-500); }
 .readiness-item.not-ready .readiness-dot { background: rgb(239 68 68 / 0.8); }
-.readiness-item.neutral .readiness-dot { background: rgb(113 113 122); box-shadow: none; }
 .launchpad-actions {
   display: flex;
   justify-content: flex-end;
@@ -899,14 +875,14 @@ button:disabled { cursor: not-allowed; opacity: 0.4; }
   margin-top: 1.5rem;
 }
 .closeout-summary,
-.session-history-signals {
+.session-history-meta {
   display: flex;
   flex-wrap: wrap;
   gap: 0.45rem;
   margin-top: 1rem;
 }
 .closeout-summary span,
-.session-history-signals > span {
+.session-history-meta > span {
   border: 1px solid rgb(48 48 52);
   border-radius: 999px;
   padding: 0.3rem 0.65rem;
@@ -934,13 +910,8 @@ button:disabled { cursor: not-allowed; opacity: 0.4; }
 .client-zone-card { display: flex; min-width: 0; align-items: center; gap: 0.55rem; border-radius: 0.75rem; background: rgb(10 10 12 / 0.48); padding: 0.55rem 0.65rem; }
 .session-history-card { padding: 1rem; }
 .session-history-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; }
-.session-history-signals { align-items: center; margin-top: 0.75rem; }
-.event-timeline { position: relative; display: flex; flex-direction: column; gap: 0.15rem; margin-top: 0.9rem; border-top: 1px solid rgb(38 38 38); padding-top: 0.75rem; }
-.event-timeline-item { display: grid; grid-template-columns: 3.5rem 0.75rem minmax(0, 1fr); align-items: center; gap: 0.5rem; min-height: 2rem; }
-.event-timeline-item time { color: rgb(82 82 91); font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 0.7rem; }
-.event-timeline-dot { width: 0.45rem; height: 0.45rem; border-radius: 999px; background: var(--color-accent-400); box-shadow: 0 0 10px rgb(139 92 246 / 0.35); }
-.event-timeline-item p { color: rgb(161 161 170); font-size: 0.82rem; }
-.event-timeline-item p span { color: rgb(212 212 216); }
+.session-history-meta { align-items: center; margin-top: 0.75rem; }
+.session-details { position: relative; display: flex; flex-direction: column; gap: 0.15rem; margin-top: 0.9rem; border-top: 1px solid rgb(38 38 38); padding-top: 0.75rem; }
 .event-outtake { margin-top: 0.45rem; border-left: 2px solid var(--color-accent-600); padding: 0.4rem 0.7rem; color: rgb(161 161 170); font-size: 0.82rem; }
 .event-outtake span { display: block; margin-bottom: 0.15rem; color: rgb(82 82 91); font-size: 0.65rem; letter-spacing: 0.08em; text-transform: uppercase; }
 .allocation-summary { margin-top: 1rem; border: 1px solid rgb(48 48 52); border-radius: 0.85rem; padding: 0.75rem; }
@@ -1240,28 +1211,6 @@ button:disabled { cursor: not-allowed; opacity: 0.4; }
   cursor: not-allowed;
   opacity: 0.28;
 }
-.pressure-slot.empty {
-  min-height: 0;
-  height: 0;
-}
-.session-more-panel {
-  position: fixed;
-  z-index: 30;
-  left: 50%;
-  bottom: calc(env(safe-area-inset-bottom) + 5.5rem);
-  width: min(92vw, 42rem);
-  max-height: 48dvh;
-  overflow-y: auto;
-  transform: translateX(-50%);
-  border: 1px solid rgb(38 38 38);
-  border-radius: 1rem;
-  background: rgb(17 17 19 / 0.98);
-  padding: 0.75rem;
-  box-shadow: 0 20px 60px rgb(0 0 0 / 0.55);
-}
-.pressure-slot {
-  min-height: 3rem;
-}
 .session-complete {
   position: relative;
   isolation: isolate;
@@ -1554,13 +1503,6 @@ button:disabled { cursor: not-allowed; opacity: 0.4; }
   }
   .session-remaining span:last-child {
     font-size: 1rem;
-  }
-  .pressure-slot {
-    flex: 0 0 auto;
-    min-height: 1.5rem;
-  }
-  .pressure-slot.empty {
-    min-height: 0;
   }
   .session-controls {
     display: grid;

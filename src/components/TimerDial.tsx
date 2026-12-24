@@ -1,13 +1,3 @@
-import { EventMarker } from './EventMarker'
-import type { PreferenceEventType } from '../types'
-
-export interface DialMarker {
-  id: string
-  type: PreferenceEventType
-  /** 0 = section start (top of the dial), 1 = section end. */
-  fraction: number
-}
-
 export function TimerDial({
   sizePx,
   remainingFraction,
@@ -15,7 +5,6 @@ export function TimerDial({
   strokeWidth,
   sessionFraction,
   sessionOver = false,
-  markers = [],
   children,
 }: {
   sizePx: number
@@ -26,8 +15,6 @@ export function TimerDial({
   /** Optional outer ring for the full appointment, distinct from the section ring. */
   sessionFraction?: number
   sessionOver?: boolean
-  /** Signals from the client, placed around the ring at the moment they happened. */
-  markers?: DialMarker[]
   children: React.ReactNode
 }) {
   const hasSessionRing = sessionFraction !== undefined
@@ -37,7 +24,6 @@ export function TimerDial({
   const circumference = 2 * Math.PI * radius
   const clamped = Math.max(0, Math.min(1, remainingFraction))
   const dashoffset = circumference * (1 - clamped)
-  const markerSize = Math.max(18, Math.round(sizePx * 0.075))
   const outerCircumference = 2 * Math.PI * outerRadius
   const outerClamped = Math.max(0, Math.min(1, sessionFraction ?? 0))
 
@@ -91,22 +77,6 @@ export function TimerDial({
           }`}
         />
       </svg>
-
-      {markers.map((marker) => {
-        // Ring starts at 12 o'clock and runs clockwise, matching the countdown.
-        const angle = marker.fraction * 2 * Math.PI - Math.PI / 2
-        const x = sizePx / 2 + radius * Math.cos(angle)
-        const y = sizePx / 2 + radius * Math.sin(angle)
-        return (
-          <span
-            key={marker.id}
-            className="absolute"
-            style={{ left: `${(x / sizePx) * 100}%`, top: `${(y / sizePx) * 100}%`, transform: 'translate(-50%, -50%)' }}
-          >
-            <EventMarker type={marker.type} sizePx={markerSize} />
-          </span>
-        )
-      })}
 
       <div className="absolute inset-0 flex flex-col items-center justify-center">{children}</div>
     </div>

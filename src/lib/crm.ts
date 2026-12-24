@@ -1,4 +1,4 @@
-import type { ClientOuttake, ClientProfile, PreferenceEvent, SessionTemplate } from '../types'
+import type { ClientOuttake, ClientProfile, SessionRecord } from '../types'
 
 /** Shared between the checkout question and every place that later displays
  *  its answer, so the two can't drift into mismatched wording. */
@@ -14,40 +14,27 @@ export const OUTTAKE_PRESSURE_LABELS: Record<NonNullable<ClientOuttake['pressure
  * formatted for pasting into either tool's client-notes field by hand.
  */
 export function formatSessionSummary(
-  template: SessionTemplate,
+  record: SessionRecord,
   client: ClientProfile | null,
-  events: PreferenceEvent[],
+  note: string,
 ): string {
-  const lines: string[] = []
-  lines.push(`${template.name} — ${new Date().toLocaleDateString()}`)
+  const lines = [`${record.templateName} — ${new Date(record.startedAt).toLocaleDateString()}`]
   if (client) lines.push(`Client: ${client.name}`)
-  lines.push('')
 
-  if (events.length === 0) {
-    lines.push('No pressure/preference signals logged this session.')
-    return lines.join('\n')
+  lines.push('', 'Time by section (planned → actual):')
+  record.plannedSections.forEach((planned, index) => {
+    const actual = record.actualSections[index]?.durationSec ?? 0
+    lines.push(`  - ${planned.name}: ${Math.round(planned.durationSec / 60)}m → ${Math.round(actual / 60)}m`)
+  })
+
+  const { pressure, highlight, nextFocus } = record.outtake ?? {}
+  if (pressure || highlight?.trim() || nextFocus?.trim()) {
+    lines.push('', 'Client checkout:')
+    if (pressure) lines.push(`  - Overall pressure: ${OUTTAKE_PRESSURE_LABELS[pressure]}`)
+    if (highlight?.trim()) lines.push(`  - Especially helpful: ${highlight.trim()}`)
+    if (nextFocus?.trim()) lines.push(`  - Focus next time: ${nextFocus.trim()}`)
   }
 
-  const bySection = new Map<string, PreferenceEvent[]>()
-  for (const event of events) {
-    const list = bySection.get(event.sectionName) ?? []
-    list.push(event)
-    bySection.set(event.sectionName, list)
-  }
-
-  const labels: Record<PreferenceEvent['type'], string> = {
-    pressure_up: 'asked for more pressure',
-    pressure_down: 'asked for less pressure',
-    loved: 'loved this',
-    flagged: 'flagged as not preferred',
-  }
-
-  for (const [sectionName, sectionEvents] of bySection) {
-    lines.push(`${sectionName}:`)
-    for (const event of sectionEvents) {
-      lines.push(`  - ${labels[event.type]}`)
-    }
-  }
-
+  if (note.trim()) lines.push('', 'Practitioner notes:', note.trim())
   return lines.join('\n')
 }

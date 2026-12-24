@@ -1,18 +1,9 @@
 import { useState } from 'react'
 import { BodyZoneDiagram } from '../components/BodyZoneDiagram'
 import { BODY_ZONE_LABELS, BODY_ZONES } from '../lib/bodyZones'
-import { pressureInsights } from '../lib/clientInsights'
 import { formatSessionSummary, OUTTAKE_PRESSURE_LABELS } from '../lib/crm'
-import { formatClock } from '../lib/time'
 import { useAppState } from '../state/AppStateContext'
 import type { SessionRecord } from '../types'
-
-const EVENT_LABELS = {
-  pressure_up: 'More pressure',
-  pressure_down: 'Less pressure',
-  loved: 'Loved it',
-  flagged: 'Flagged',
-}
 
 export function ClientLog() {
   const {
@@ -25,7 +16,6 @@ export function ClientLog() {
 
   const client = clients.find((item) => item.id === selectedClientId) ?? null
   const clientEvents = selectedClientId ? events.filter((event) => event.clientId === selectedClientId) : []
-  const insights = selectedClientId ? pressureInsights(selectedClientId, events, templates) : []
   const storedRecords = selectedClientId
     ? sessionRecords.filter((record) => record.clientId === selectedClientId).sort((a, b) => b.startedAt - a.startedAt)
     : []
@@ -100,27 +90,18 @@ export function ClientLog() {
           <section className="surface-card p-4">
             <div className="mb-3 flex items-end justify-between gap-3">
               <div>
-                <p className="section-label">Pressure by body zone</p>
-                <p className="mt-1 text-xs text-neutral-600">Intake preference and observed average per session stay separate.</p>
+                <p className="section-label">Preferred pressure</p>
+                <p className="mt-1 text-xs text-neutral-600">From client intake.</p>
               </div>
             </div>
             <div className="client-zone-grid">
               {BODY_ZONES.filter((zone) => zone !== 'none').map((zone) => {
-                const observed = insights.find((item) => item.zone === zone)
                 const stated = client.statedPressure?.[zone]
                 return (
                   <div key={zone} className="client-zone-card">
                     <BodyZoneDiagram activeZone={zone} size={20} />
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm text-neutral-300">{BODY_ZONE_LABELS[zone]}</p>
-                      <p className="text-xs capitalize text-neutral-600">{stated ? `Intake: ${stated}` : 'No intake preference'}</p>
-                    </div>
-                    <div className="text-right">
-                      <p className={`font-mono text-sm font-semibold ${observed && observed.average > 0 ? 'text-orange-300' : observed && observed.average < 0 ? 'text-sky-300' : 'text-neutral-600'}`}>
-                        {observed ? `${observed.average > 0 ? '+' : ''}${observed.average}` : '—'}
-                      </p>
-                      <p className="text-xs text-neutral-700">{observed ? `${observed.sessionCount} visits` : 'Observed'}</p>
-                    </div>
+                    <p className="min-w-0 flex-1 truncate text-sm text-neutral-300">{BODY_ZONE_LABELS[zone]}</p>
+                    <p className={`text-sm capitalize ${stated ? 'text-neutral-300' : 'text-neutral-600'}`}>{stated ?? 'Not set'}</p>
                   </div>
                 )
               })}
@@ -131,12 +112,8 @@ export function ClientLog() {
             <h2 className="section-label">Session history</h2>
             {records.length === 0 && <p className="text-neutral-500">No completed sessions recorded for {client.name} yet.</p>}
             {records.map((record) => {
-              const sessionEvents = clientEvents.filter((event) => event.sessionInstanceId === record.id).sort((a, b) => a.timestamp - b.timestamp)
               const note = sessionNotes.find((item) => item.sessionInstanceId === record.id)?.text ?? ''
               const expanded = expandedSessionId === record.id
-              const template = templates.find((item) => item.id === record.templateId)
-              const pressureNet = sessionEvents.reduce((sum, event) => event.type === 'pressure_up' ? sum + event.magnitude : event.type === 'pressure_down' ? sum - event.magnitude : sum, 0)
-              const loved = sessionEvents.filter((event) => event.type === 'loved').length
               return (
                 <article key={record.id} className="surface-card session-history-card">
                   <header className="session-history-header">
@@ -144,19 +121,16 @@ export function ClientLog() {
                       <p className="text-neutral-200">{record.templateName}</p>
                       <p className="mt-0.5 text-xs text-neutral-600">{new Date(record.startedAt).toLocaleDateString()} · {Math.round(record.plannedDurationSec / 60)} min</p>
                     </div>
-                    <button type="button" onClick={() => { if (template) navigator.clipboard?.writeText(formatSessionSummary(template, client, sessionEvents)); setCopiedSessionId(record.id); setTimeout(() => setCopiedSessionId(null), 2000) }} className="text-xs text-accent-400/80">
+                    <button type="button" onClick={() => { navigator.clipboard?.writeText(formatSessionSummary(record, client, note)); setCopiedSessionId(record.id); setTimeout(() => setCopiedSessionId(null), 2000) }} className="text-xs text-accent-400/80">
                       {copiedSessionId === record.id ? 'Copied' : 'Copy summary'}
                     </button>
                   </header>
-                  <div className="session-history-signals">
-                    <span>{sessionEvents.length} signals</span>
-                    {pressureNet !== 0 && <span className={pressureNet > 0 ? 'text-orange-300' : 'text-sky-300'}>{pressureNet > 0 ? '+' : ''}{pressureNet} pressure</span>}
-                    {loved > 0 && <span className="text-red-300">{loved} loved</span>}
+                  <div className="session-history-meta">
                     {record.outtake?.pressure && <span>Checkout: {OUTTAKE_PRESSURE_LABELS[record.outtake.pressure]}</span>}
-                    <button type="button" onClick={() => setExpandedSessionId(expanded ? null : record.id)} className="ml-auto text-xs text-neutral-500">{expanded ? 'Hide timeline' : 'View timeline'}</button>
+                    <button type="button" onClick={() => setExpandedSessionId(expanded ? null : record.id)} className="ml-auto text-xs text-neutral-500">{expanded ? 'Hide details' : 'View details'}</button>
                   </div>
                   {expanded && (
-                    <div className="event-timeline">
+                    <div className="session-details">
                       <div className="allocation-summary compact">
                         <p className="launchpad-label">Planned → actual</p>
                         {record.plannedSections.map((planned, index) => (
@@ -166,14 +140,6 @@ export function ClientLog() {
                           </div>
                         ))}
                       </div>
-                      {sessionEvents.length === 0 && <p className="text-sm text-neutral-600">No remote signals during this session.</p>}
-                      {sessionEvents.map((event) => (
-                        <div key={event.id} className="event-timeline-item">
-                          <time>{formatClock((event.timestamp - record.startedAt) / 1000)}</time>
-                          <span className="event-timeline-dot" />
-                          <p><span>{event.bodyZone ? BODY_ZONE_LABELS[event.bodyZone] : event.sectionName}</span> · {EVENT_LABELS[event.type]}</p>
-                        </div>
-                      ))}
                       {record.outtake?.highlight && <div className="event-outtake"><span>Client highlight</span>{record.outtake.highlight}</div>}
                       {record.outtake?.nextFocus && <div className="event-outtake"><span>Next focus</span>{record.outtake.nextFocus}</div>}
                     </div>

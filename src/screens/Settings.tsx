@@ -16,14 +16,10 @@ import {
 } from '../lib/soundSlots'
 import {
   DEFAULT_CUE_COLORS,
-  DEFAULT_CUE_LABELS,
   TONE_LABELS,
   getCueColor,
-  getCueLabel,
   resetCueColor,
-  resetCueLabel,
   setCueColor,
-  setCueLabel,
 } from '../lib/cueLabels'
 import {
   ACCENT_PREVIEW_COLORS,
@@ -36,12 +32,10 @@ import {
   type AccentTheme,
 } from '../lib/theme'
 import { VISIBILITY_KEYS, VISIBILITY_LABELS, isVisible, setVisible, type VisibilityKey } from '../lib/visibility'
-import { BluetoothRemoteCard } from '../components/BluetoothRemoteCard'
 import { HueWheel } from '../components/HueWheel'
-import { GameControllerCard } from '../components/GameControllerCard'
 import { GoogleCalendarCard } from '../components/GoogleCalendarCard'
 import { useAppState } from '../state/AppStateContext'
-import type { CueTone, PreferenceEventType } from '../types'
+import type { CueTone } from '../types'
 
 function IntegrationCard({
   title,
@@ -146,7 +140,6 @@ function AccentPicker() {
 const SOUND_OPTIONS: Array<{ value: CueSoundMode; label: string; detail: string }> = [
   { value: 'transitions', label: 'Transitions', detail: 'Recommended' },
   { value: 'off', label: 'Off', detail: 'Visual only' },
-  { value: 'all', label: 'All cues', detail: 'Includes feedback' },
 ]
 
 function CueSoundCard() {
@@ -162,9 +155,9 @@ function CueSoundCard() {
     <div className="surface-card p-5">
       <p className="mb-1 text-neutral-100">Session cue sound</p>
       <p className="mb-4 text-sm text-neutral-500">
-        The edge glow always appears. Transitions adds a very quiet two-note cue; client feedback stays private and visual.
+        The edge glow always appears. Transitions adds a very quiet two-note cue.
       </p>
-      <div className="grid grid-cols-3 gap-2">
+      <div className="grid grid-cols-2 gap-2">
         {SOUND_OPTIONS.map((option) => (
           <button
             key={option.value}
@@ -277,9 +270,7 @@ function SoundsCard() {
   }, [])
   const visibleSlots: SoundSlot[] = mode === 'off'
     ? ['sessionEnd']
-    : mode === 'transitions'
-      ? ['next', 'sessionEnd']
-      : SOUND_SLOTS
+    : SOUND_SLOTS
   return (
     <div className="surface-card p-5">
       <p className="mb-1 text-neutral-100">Sounds</p>
@@ -296,15 +287,7 @@ function SoundsCard() {
   )
 }
 
-const PREFERENCE_TYPES: PreferenceEventType[] = ['pressure_up', 'pressure_down', 'loved', 'flagged']
-const TONES: CueTone[] = ['pressure', 'love', 'flag', 'next']
-const TONE_FOR_TYPE: Record<PreferenceEventType, CueTone> = {
-  pressure_up: 'pressure',
-  pressure_down: 'pressure',
-  loved: 'love',
-  flagged: 'flag',
-}
-
+const TONES: CueTone[] = ['next']
 // Vivid on purpose — these are meant to catch attention from across a room,
 // unlike the accent theme's muted 36%. Same single-hue-wheel experience,
 // deliberately different fixed saturation/lightness for a different job.
@@ -313,9 +296,6 @@ const CUE_LIGHTNESS = 52
 
 function NotificationCuesCard() {
   const { pushAmbientCue } = useAppState()
-  const [labels, setLabels] = useState<Record<PreferenceEventType, string>>(
-    () => Object.fromEntries(PREFERENCE_TYPES.map((t) => [t, getCueLabel(t)])) as Record<PreferenceEventType, string>,
-  )
   const [colors, setColors] = useState<Record<CueTone, string>>(
     () => Object.fromEntries(TONES.map((t) => [t, getCueColor(t) ?? DEFAULT_CUE_COLORS[t]])) as Record<CueTone, string>,
   )
@@ -325,7 +305,7 @@ function NotificationCuesCard() {
     // Visual glow through the real pipeline, plus a guaranteed sound test —
     // testing a sound shouldn't silently no-op just because cue sound mode
     // happens to be off right now.
-    pushAmbientCue({ kind: tone === 'next' ? 'timer' : 'preference', tone, message })
+    pushAmbientCue({ tone, message })
     void previewTone(tone)
   }
 
@@ -339,7 +319,7 @@ function NotificationCuesCard() {
     <div className="surface-card p-5">
       <p className="mb-1 text-neutral-100">Notification Cues</p>
       <p className="mb-4 text-sm text-neutral-500">
-        Each glow's color and wording — Preview shows (and sounds) it exactly as it appears mid-session.
+        The section-change glow. Preview shows (and sounds) it exactly as it appears mid-session.
       </p>
       <div className="flex flex-col gap-3">
         {TONES.map((tone) => (
@@ -367,7 +347,7 @@ function NotificationCuesCard() {
               )}
               <button
                 type="button"
-                onClick={() => preview(tone, tone === 'next' ? 'Coming up: next section' : labels[PREFERENCE_TYPES.find((t) => TONE_FOR_TYPE[t] === tone)!])}
+                onClick={() => preview(tone, 'Coming up: next section')}
                 className="ml-auto rounded-full border border-neutral-700 px-3 py-1 text-xs text-neutral-300"
               >
                 Preview
@@ -387,38 +367,9 @@ function NotificationCuesCard() {
               </div>
             )}
 
-            {tone === 'next' ? (
-              <p className="mt-2 text-xs text-neutral-600">
-                Section-change wording includes the section name, so only the color is customizable here.
-              </p>
-            ) : (
-              <div className="mt-3 flex flex-col gap-2">
-                {PREFERENCE_TYPES.filter((type) => TONE_FOR_TYPE[type] === tone).map((type) => (
-                  <div key={type} className="flex items-center gap-2">
-                    <input
-                      value={labels[type]}
-                      onChange={(e) => {
-                        setLabels((prev) => ({ ...prev, [type]: e.target.value }))
-                        setCueLabel(type, e.target.value)
-                      }}
-                      className="flex-1 rounded-lg border border-neutral-800 bg-neutral-950 px-3 py-1.5 text-sm text-neutral-200 outline-none focus:border-accent-500/50"
-                    />
-                    {labels[type] !== DEFAULT_CUE_LABELS[type] && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          resetCueLabel(type)
-                          setLabels((prev) => ({ ...prev, [type]: DEFAULT_CUE_LABELS[type] }))
-                        }}
-                        className="text-xs text-neutral-600"
-                      >
-                        Reset
-                      </button>
-                    )}
-                  </div>
-                ))}
-              </div>
-            )}
+            <p className="mt-2 text-xs text-neutral-600">
+              Wording includes the section name, so only the color is customizable here.
+            </p>
           </div>
         ))}
       </div>
@@ -593,13 +544,13 @@ export function Settings() {
         <div className="grid gap-4 pt-3"><CueSoundCard /><SoundsCard /><NotificationCuesCard /></div>
       </details>
       <details className="settings-group">
-        <summary>Remotes & connections</summary>
+        <summary>Connections</summary>
         <div className="grid gap-4 pt-3">
-          <BluetoothRemoteCard /><GameControllerCard /><GoogleCalendarCard /><SpotifyCard />
+          <GoogleCalendarCard /><SpotifyCard />
       <IntegrationCard
         title="ClinicSense / MassageBook"
         status="No public API"
-        detail="Neither tool exposes a public integration API. Use 'Copy note for CRM' in the Client Log to paste session summaries into their notes field by hand."
+        detail="Neither tool exposes a public integration API. Use 'Copy summary' in the Client Log to paste session summaries into their notes field by hand."
       />
         </div>
       </details>

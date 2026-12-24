@@ -1,12 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Navigate, useNavigate, useSearchParams } from 'react-router-dom'
 import { BodyZoneDiagram } from '../components/BodyZoneDiagram'
-import { RemoteStatusPill } from '../components/RemoteStatusPill'
 import { TodaysAppointments } from '../components/TodaysAppointments'
-import { bluetoothRemote, type BleStatus } from '../lib/bluetoothRemote'
 import { BODY_ZONE_LABELS, BODY_ZONES } from '../lib/bodyZones'
 import { OUTTAKE_PRESSURE_LABELS } from '../lib/crm'
-import { pressureInsights } from '../lib/clientInsights'
 import { getCueSoundMode, primeCueAudio } from '../lib/cueSound'
 import { sessionDurationSec } from '../lib/time'
 import { isVisible } from '../lib/visibility'
@@ -25,29 +22,7 @@ export function Hub() {
   // undefined = choosing; null = walk-in; string = selected client.
   const [launchClientId, setLaunchClientId] = useState<string | null | undefined>(undefined)
   const [newClientName, setNewClientName] = useState('')
-  const [bleStatus, setBleStatus] = useState<BleStatus>(() => bluetoothRemote.getStatus())
-  const [remoteBattery, setRemoteBattery] = useState<number | null>(() => bluetoothRemote.getBattery())
-  const [gamepadConnected, setGamepadConnected] = useState(false)
   const [showClientIntake, setShowClientIntake] = useState(false)
-
-  useEffect(() => {
-    const offStatus = bluetoothRemote.onStatusChange(setBleStatus)
-    const offBattery = bluetoothRemote.onBatteryChange(setRemoteBattery)
-    const refreshGamepad = () => setGamepadConnected(Boolean(
-      navigator.getGamepads?.().find((pad) => pad?.connected),
-    ))
-    refreshGamepad()
-    window.addEventListener('gamepadconnected', refreshGamepad)
-    window.addEventListener('gamepaddisconnected', refreshGamepad)
-    const interval = window.setInterval(refreshGamepad, 1000)
-    return () => {
-      offStatus()
-      offBattery()
-      window.removeEventListener('gamepadconnected', refreshGamepad)
-      window.removeEventListener('gamepaddisconnected', refreshGamepad)
-      window.clearInterval(interval)
-    }
-  }, [])
 
   useEffect(() => {
     const templateId = searchParams.get('template')
@@ -59,12 +34,9 @@ export function Hub() {
 
   const selectedTemplate = templates.find((template) => template.id === pickingTemplateId)
   const selectedClient = clients.find((client) => client.id === launchClientId)
-  const insights = selectedClient ? pressureInsights(selectedClient.id, events, templates) : []
 
   // The most recent durable session record for this client — the source for
   // both the practitioner's note and the client's own checkout answers below.
-  // A session record exists even when nothing was pressed on the remote, so
-  // this doesn't miss a quiet session the way a per-event join would.
   const previousSession = useMemo(() => {
     if (!launchClientId) return null
     return sessionRecords
@@ -118,12 +90,10 @@ export function Hub() {
     navigate('/session')
   }
 
-  const remoteConnected = bleStatus === 'connected' || gamepadConnected
   const cueMode = getCueSoundMode()
 
   return (
     <div className="page-stack">
-      {isVisible('remoteStatus') && <RemoteStatusPill />}
       {isVisible('appointments') && <TodaysAppointments />}
 
       <section className="flex flex-col gap-3">
@@ -238,18 +208,15 @@ export function Hub() {
                     </div>
 
                     <div className="launchpad-panel launchpad-span">
-                      <p className="launchpad-label">Pressure by body zone</p>
+                      <p className="launchpad-label">Preferred pressure</p>
                       <div className="zone-insight-list">
                         {BODY_ZONES.filter((zone) => zone !== 'none').map((zone) => {
-                          const insight = insights.find((item) => item.zone === zone)
+                          const stated = selectedClient.statedPressure?.[zone]
                           return (
                             <div key={zone} className="zone-insight">
                               <BodyZoneDiagram activeZone={zone} size={18} />
                               <span className="min-w-0 flex-1 truncate text-sm text-neutral-300">{BODY_ZONE_LABELS[zone]}</span>
-                              <span className={`font-mono text-sm font-semibold tabular-nums ${insight && insight.average > 0 ? 'text-orange-300' : insight && insight.average < 0 ? 'text-sky-300' : 'text-neutral-600'}`}>
-                                {insight ? `${insight.average > 0 ? '+' : ''}${insight.average}` : '—'}
-                              </span>
-                              <span className="text-xs text-neutral-600">{insight ? `${insight.sessionCount}×` : 'No data'}</span>
+                              <span className={`text-sm capitalize ${stated ? 'text-neutral-300' : 'text-neutral-600'}`}>{stated ?? 'Not set'}</span>
                             </div>
                           )
                         })}
@@ -269,10 +236,8 @@ export function Hub() {
                 )}
 
                 <div className="readiness-row" aria-label="Session readiness">
-                  <ReadinessItem ready={remoteConnected} label={remoteConnected ? 'Remote connected' : 'Remote not connected'} />
-                  <ReadinessItem ready={remoteBattery === null || remoteBattery > 20} label={remoteBattery === null ? 'Battery unavailable' : `Remote battery ${remoteBattery}%`} neutral={remoteBattery === null} />
                   <ReadinessItem ready={isWakeLockSupported()} label={isWakeLockSupported() ? 'Screen awake ready' : 'Wake lock unavailable'} />
-                  <ReadinessItem ready label={cueMode === 'off' ? 'Visual cues only' : cueMode === 'all' ? 'All cue sounds on' : 'Transition sounds on'} />
+                  <ReadinessItem ready label={cueMode === 'off' ? 'Visual cues only' : 'Transition sounds on'} />
                 </div>
 
                 <div className="launchpad-actions">
@@ -324,9 +289,9 @@ function communicationLabel(value: ClientProfile['communicationPreference']) {
   return 'Not set'
 }
 
-function ReadinessItem({ ready, label, neutral = false }: { ready: boolean; label: string; neutral?: boolean }) {
+function ReadinessItem({ ready, label }: { ready: boolean; label: string }) {
   return (
-    <span className={`readiness-item ${neutral ? 'neutral' : ready ? 'ready' : 'not-ready'}`}>
+    <span className={`readiness-item ${ready ? 'ready' : 'not-ready'}`}>
       <span className="readiness-dot" aria-hidden="true" />
       {label}
     </span>

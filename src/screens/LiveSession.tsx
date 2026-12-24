@@ -5,9 +5,6 @@ import { SectionListEditor } from '../components/SectionListEditor'
 import { SectionTimeline } from '../components/SectionTimeline'
 import { TimerDial } from '../components/TimerDial'
 import { playSessionEndChime, stopSessionEndChime } from '../lib/chime'
-import { isGamepadSupported } from '../lib/gamepad'
-import { startMappedGamepadBridge } from '../lib/gamepadMapping'
-import { remoteController } from '../lib/remote'
 import { formatClock, sessionDurationSec } from '../lib/time'
 import { acquireWakeLock, reacquireOnVisible, releaseWakeLock } from '../lib/wakeLock'
 import { getPractitionerPin, setPractitionerPin, verifyPractitionerPin } from '../lib/practitionerPin'
@@ -40,12 +37,10 @@ export function LiveSession() {
     activeSession,
     templates,
     clients,
-    events,
     advanceSection,
     endSession,
     extendCurrentSection,
     updateRuntimeSections,
-    logPreferenceEvent,
     pushAmbientCue,
     sessionNotes,
     sessionRecords,
@@ -57,7 +52,6 @@ export function LiveSession() {
   const navigate = useNavigate()
   const [now, setNow] = useState(() => Date.now())
   const [editingPlan, setEditingPlan] = useState(false)
-  const [showController, setShowController] = useState(false)
   const [sessionEnded, setSessionEnded] = useState(
     () => Boolean(activeSession && completedSessionId() === activeSession.instanceId),
   )
@@ -100,31 +94,20 @@ export function LiveSession() {
     return () => clearInterval(interval)
   }, [])
 
-  useEffect(() => {
-    return remoteController.onEvent((event) => {
-      if (event.type === 'press' && event.kind === 'single') logPreferenceEvent('flagged')
-      if (event.type === 'press' && event.kind === 'long') logPreferenceEvent('loved')
-      if (event.type === 'dial') {
-        logPreferenceEvent(event.delta > 0 ? 'pressure_up' : 'pressure_down', Math.abs(event.delta))
-      }
-    })
-  }, [logPreferenceEvent])
-
   // Heads-up while there's still time to finish the stroke, not just at zero.
   useEffect(() => {
-    if (!activeSession || !section) return
+    if (!activeSession || !section || sessionEnded) return
     if (sectionRemainingSec > warningSec || sectionRemainingSec <= 0) return
     if (warnedSectionRef.current === activeSession.currentSectionIndex) return
     warnedSectionRef.current = activeSession.currentSectionIndex
     pushAmbientCue({
-      kind: 'timer',
       tone: 'next',
       message: nextSection ? `Coming up: ${nextSection.name}` : 'Session ending soon',
     })
-  }, [activeSession, section, sectionRemainingSec, warningSec, nextSection, pushAmbientCue])
+  }, [activeSession, section, sessionEnded, sectionRemainingSec, warningSec, nextSection, pushAmbientCue])
 
   useEffect(() => {
-    if (!activeSession) return
+    if (!activeSession || sessionEnded) return
     const fixedTotal = activeSession.plannedDurationSec
       ?? activeSession.sections.reduce((sum, item) => sum + item.durationSec, 0)
     const appointmentRemaining = activeSession.started
@@ -138,21 +121,19 @@ export function LiveSession() {
     if (cuedSectionRef.current === activeSession.currentSectionIndex) return
     cuedSectionRef.current = activeSession.currentSectionIndex
     if (nextSection) {
-      pushAmbientCue({ kind: 'timer', tone: 'next', message: `Now: ${nextSection.name}` })
+      pushAmbientCue({ tone: 'next', message: `Now: ${nextSection.name}` })
       advanceSection()
     } else {
       // Last section ran out — stop the clock and hand off to the closing
       // screen instead of letting it count into overtime unattended.
       completeSession()
     }
-  }, [activeSession, now, sectionRemainingSec, nextSection, pushAmbientCue, advanceSection, completeSession])
+  }, [activeSession, sessionEnded, now, sectionRemainingSec, nextSection, pushAmbientCue, advanceSection, completeSession])
 
   // Safety net: never leave the chime playing after leaving this screen.
   useEffect(() => () => stopSessionEndChime(), [])
 
-  // Keeps the screen (and the BLE remote's connection) alive for the whole
-  // appointment — a backgrounded/locked screen is the single biggest cause
-  // of a dropped remote over a long shift.
+  // Keeps the screen on for the whole appointment.
   useEffect(() => {
     if (!activeSession) return
     void acquireWakeLock()
@@ -161,16 +142,6 @@ export function LiveSession() {
       stopReacquire()
       releaseWakeLock()
     }
-  }, [activeSession?.instanceId])
-
-  // Some remotes (this pad included) pair through the OS's Bluetooth
-  // settings and only show up to the page as a "gamepad" — see gamepad.ts.
-  // Always listening for the whole session rather than a manual toggle,
-  // since it idles harmlessly (via requestAnimationFrame) when nothing's
-  // connected and dispatches whatever's mapped in Settings once one is.
-  useEffect(() => {
-    if (!activeSession) return
-    return startMappedGamepadBridge()
   }, [activeSession?.instanceId])
 
   // Route away from a session that doesn't exist, or one whose data no
@@ -210,33 +181,6 @@ export function LiveSession() {
     .slice(activeSession.currentSectionIndex + 1)
     .reduce((sum, upcoming) => sum + Math.max(0, upcoming.durationSec), 0)
 
-  const currentSectionEvents = events.filter(
-    (e) => e.sessionInstanceId === activeSession.instanceId && e.sectionId === section.id,
-  )
-  const netPressure = currentSectionEvents.reduce((sum, e) => {
-    if (e.type === 'pressure_up') return sum + e.magnitude
-    if (e.type === 'pressure_down') return sum - e.magnitude
-    return sum
-  }, 0)
-
-  // Where each signal landed within the current section, for the ring markers.
-  // Signals of the same type landing within ~2% of the ring collapse into one
-  // marker, so a burst of dial turns doesn't pile up in the same spot.
-  const dialMarkers = Object.values(
-    currentSectionEvents.reduce<Record<string, { id: string; type: typeof currentSectionEvents[number]['type']; fraction: number }>>(
-      (acc, e) => {
-        const fraction = Math.min(
-          1,
-          Math.max(0, (e.timestamp - activeSession.sectionStartedAt) / 1000 / section.durationSec),
-        )
-        const key = `${e.type}:${Math.round(fraction * 50)}`
-        if (!acc[key]) acc[key] = { id: e.id, type: e.type, fraction }
-        return acc
-      },
-      {},
-    ),
-  )
-
   if (editingPlan) {
     return (
       <div className="session-editor-page flex h-full flex-col gap-4 overflow-y-auto sm:gap-6">
@@ -263,9 +207,6 @@ export function LiveSession() {
   }
 
   if (sessionEnded) {
-    const sessionEvents = events.filter((e) => e.sessionInstanceId === activeSession.instanceId)
-    const lovedCount = sessionEvents.filter((e) => e.type === 'loved').length
-    const pressureNet = sessionEvents.reduce((sum, event) => event.type === 'pressure_up' ? sum + event.magnitude : event.type === 'pressure_down' ? sum - event.magnitude : sum, 0)
     const note = sessionNotes.find((item) => item.sessionInstanceId === activeSession.instanceId)?.text ?? ''
     const completedRecord = sessionRecords.find((item) => item.id === activeSession.instanceId)
 
@@ -355,9 +296,6 @@ export function LiveSession() {
             <h1 className="mt-2 text-3xl font-light text-neutral-100">Notes for next time</h1>
             <div className="closeout-summary">
               <span>{template.name}</span>
-              <span>{sessionEvents.length} signals</span>
-              {pressureNet !== 0 && <span>{pressureNet > 0 ? '+' : ''}{pressureNet} pressure</span>}
-              {lovedCount > 0 && <span>{lovedCount} loved</span>}
             </div>
             {completedRecord && (
               <div className="allocation-summary">
@@ -398,11 +336,6 @@ export function LiveSession() {
             {template.name}
             {client ? ` · ${client.name}` : ''}
           </h1>
-          {lovedCount > 0 && (
-            <p className="mt-2 text-neutral-500">
-              {lovedCount} moment{lovedCount === 1 ? '' : 's'} marked loved
-            </p>
-          )}
           <div className="completion-choice-actions">
             {client && <button type="button" onClick={() => setCompletionView(getPractitionerPin() ? 'outtake' : 'setup')} className="primary-action px-7 py-3 text-base">Hand to client</button>}
             <button type="button" onClick={() => setCompletionView('closeout')} className="secondary-action px-7 py-3 text-base">Add practitioner notes</button>
@@ -423,19 +356,6 @@ export function LiveSession() {
           <span className="session-ends">Ends {endsAt}</span>
         </div>
         <div className="flex shrink-0 items-center gap-2">
-          <button
-            type="button"
-            aria-label="Controller controls"
-            title="Controller controls"
-            aria-expanded={showController}
-            onClick={() => setShowController((value) => !value)}
-            className="session-controller flex h-11 w-11 items-center justify-center rounded-full border border-neutral-700 text-neutral-400 transition-colors hover:border-accent-500/70 hover:text-accent-200"
-          >
-            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" aria-hidden="true">
-              <path d="M7.5 8h9a3.5 3.5 0 0 1 3.4 4.35l-.9 3.6a2 2 0 0 1-3.65.55l-1.1-1.7h-4.5l-1.1 1.7a2 2 0 0 1-3.65-.55l-.9-3.6A3.5 3.5 0 0 1 7.5 8Z" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" />
-              <path d="M8 11.5v3M6.5 13h3M15.5 12.2h.01M17.5 14.2h.01" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-            </svg>
-          </button>
           <button
             type="button"
             aria-label="End session"
@@ -475,7 +395,6 @@ export function LiveSession() {
               over={displayedSectionRemainingSec < 0}
               sessionOver={sessionRemainingSec < 0}
               strokeWidth={12}
-              markers={dialMarkers}
             >
               <span className="dial-zone">
                 <BodyZoneDiagram activeZone={section.bodyZone} size={42} />
@@ -517,9 +436,6 @@ export function LiveSession() {
               {formatClock(Math.abs(sessionRemainingSec))}
             </span>
           </div>
-          <div className={`pressure-slot flex items-center justify-center ${netPressure === 0 ? 'empty' : ''}`}>
-            <PressureReadout net={netPressure} />
-          </div>
         </div>
 
         {/* Keep the two actions used during treatment beside the timer. */}
@@ -558,19 +474,12 @@ export function LiveSession() {
         </button>
       </div>
 
-      {showController && (
-        <div className="session-more-panel flex flex-wrap justify-center gap-3">
-          <button type="button" className="secondary-action" onClick={() => setShowController(false)}>Close</button>
-          <RemoteSimulator />
-        </div>
-      )}
-
       {confirmingEnd && (
         <div className="modal-backdrop">
           <div className="modal-card" role="dialog" aria-modal="true" aria-labelledby="end-session-title">
             <p className="section-label">End session</p>
             <h2 id="end-session-title" className="mt-2 text-2xl font-light text-neutral-100">Finish before the scheduled end time?</h2>
-            <p className="mt-2 text-sm leading-relaxed text-neutral-500">Recorded feedback will be kept and you can still complete client checkout and practitioner notes.</p>
+            <p className="mt-2 text-sm leading-relaxed text-neutral-500">You can still complete client checkout and practitioner notes.</p>
             <div className="mt-5 flex justify-end gap-2">
               <button type="button" onClick={() => setConfirmingEnd(false)} className="secondary-action">Keep session running</button>
               <button type="button" onClick={() => { setConfirmingEnd(false); completeSession() }} className="rounded-full border border-red-800/70 bg-red-950/35 px-5 py-2 text-sm font-medium text-red-200">End session now</button>
@@ -604,100 +513,5 @@ function SectionNotes({ notes }: { notes: string }) {
         {items.map((item, index) => <li key={`${index}-${item}`}>{item}</li>)}
       </ul>
     </aside>
-  )
-}
-
-function PressureReadout({ net }: { net: number }) {
-  if (net === 0) return null
-  const up = net > 0
-  return (
-    <span
-      className={`mt-1 text-center font-mono text-lg font-semibold tabular-nums ${
-        up ? 'text-orange-300' : 'text-sky-300'
-      }`}
-    >
-      {up ? '+' : ''}{net} pressure
-    </span>
-  )
-}
-
-/**
- * Stands in for the physical Bluetooth remote until that hardware and its
- * native wrapper exist (see src/lib/remote.ts). Fires the same event shapes
- * a real dial/button would, so this panel can just be deleted later. The
- * game controller itself is always listening for the whole session (see the
- * effect above) — this panel is just the manual on-screen fallback plus a
- * reminder of the controller mapping.
- */
-function RemoteSimulator() {
-  // Collapsed by default so the session screen fits without scrolling; this
-  // whole panel goes away once real hardware exists.
-  const [open, setOpen] = useState(false)
-
-  if (!open) {
-    return (
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        className="mx-auto rounded-full border border-dashed border-neutral-800 px-4 py-1 text-sm text-neutral-600"
-      >
-        Test controls
-      </button>
-    )
-  }
-
-  return (
-    <div className="rounded-xl border border-dashed border-neutral-800 p-4">
-      <div className="mb-3 flex items-center justify-between">
-        <button
-          type="button"
-          onClick={() => setOpen(false)}
-          className="text-xs font-medium uppercase tracking-[0.14em] text-neutral-600"
-        >
-          Remote simulator — hide
-        </button>
-        {isGamepadSupported() && (
-          <span className="rounded-full border border-accent-500/50 px-3 py-1 text-xs text-accent-300">
-            Game controller: listening
-          </span>
-        )}
-      </div>
-      {isGamepadSupported() && (
-        <p className="mb-3 text-xs text-neutral-600">
-          Controls are whatever's mapped in Settings → Game Controller. Nothing mapped yet? Head
-          there to teach it.
-        </p>
-      )}
-      <div className="flex flex-wrap gap-2">
-        <button
-          type="button"
-          onClick={() => remoteController.simulate({ type: 'dial', delta: 1 })}
-          className="rounded-lg border border-neutral-800 px-3 py-1.5 text-sm text-neutral-300"
-        >
-          Dial: more pressure
-        </button>
-        <button
-          type="button"
-          onClick={() => remoteController.simulate({ type: 'dial', delta: -1 })}
-          className="rounded-lg border border-neutral-800 px-3 py-1.5 text-sm text-neutral-300"
-        >
-          Dial: less pressure
-        </button>
-        <button
-          type="button"
-          onClick={() => remoteController.simulate({ type: 'press', kind: 'long' })}
-          className="rounded-lg border border-neutral-800 px-3 py-1.5 text-sm text-neutral-300"
-        >
-          Long-press: loved it
-        </button>
-        <button
-          type="button"
-          onClick={() => remoteController.simulate({ type: 'press', kind: 'single' })}
-          className="rounded-lg border border-neutral-800 px-3 py-1.5 text-sm text-neutral-300"
-        >
-          Click: flag
-        </button>
-      </div>
-    </div>
   )
 }

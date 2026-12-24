@@ -2,17 +2,14 @@ import { idbDeleteBlob, idbGetBlob, idbSetBlob } from './idb'
 
 /**
  * Per-cue custom audio: an uploaded file overrides the built-in sound for
- * that slot, at a slot-specific volume. Matches CueTone 1:1 for the four
- * ambient cues, plus a fifth slot for the session-end chime.
+ * that slot, at a slot-specific volume. One slot for the section-change cue,
+ * one for the session-end chime.
  */
-export type SoundSlot = 'pressure' | 'love' | 'flag' | 'next' | 'sessionEnd'
+export type SoundSlot = 'next' | 'sessionEnd'
 
-export const SOUND_SLOTS: SoundSlot[] = ['pressure', 'love', 'flag', 'next', 'sessionEnd']
+export const SOUND_SLOTS: SoundSlot[] = ['next', 'sessionEnd']
 
 export const SOUND_SLOT_LABELS: Record<SoundSlot, string> = {
-  pressure: 'Pressure request',
-  love: 'Loved it',
-  flag: 'Flagged',
   next: 'Section change',
   sessionEnd: 'Session-end chime',
 }
@@ -21,9 +18,6 @@ const VOLUME_PREFIX = 'liveprac:v1:soundVolume:'
 const HAS_CUSTOM_PREFIX = 'liveprac:v1:soundCustom:'
 
 const DEFAULT_VOLUME: Record<SoundSlot, number> = {
-  pressure: 55,
-  love: 55,
-  flag: 55,
   next: 58,
   sessionEnd: 28,
 }

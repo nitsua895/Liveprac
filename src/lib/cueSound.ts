@@ -1,7 +1,7 @@
 import type { AmbientCue, CueTone } from '../types'
 import { getCustomSoundUrl, getVolume, hasCustomSound } from './soundSlots'
 
-export type CueSoundMode = 'off' | 'transitions' | 'all'
+export type CueSoundMode = 'off' | 'transitions'
 
 const STORAGE_KEY = 'liveprac-cue-sound'
 const DEFAULT_MODE: CueSoundMode = 'transitions'
@@ -10,9 +10,8 @@ let audioContext: AudioContext | null = null
 
 export function getCueSoundMode(): CueSoundMode {
   const stored = localStorage.getItem(STORAGE_KEY)
-  return stored === 'off' || stored === 'transitions' || stored === 'all'
-    ? stored
-    : DEFAULT_MODE
+  // Anything else, including the retired 'all' mode, falls back to transitions.
+  return stored === 'off' || stored === 'transitions' ? stored : DEFAULT_MODE
 }
 
 export function setCueSoundMode(mode: CueSoundMode) {
@@ -63,35 +62,19 @@ function note(ctx: AudioContext, frequency: number, start: number, duration: num
 // the slider was set to (which the old version never actually read).
 const REFERENCE_PEAK: Record<CueTone, number> = {
   next: 0.11,
-  love: 0.095,
-  flag: 0.09,
-  pressure: 0.09,
 }
 
-/** One gentle default per tone — distinguishable by ear the way the glow
- *  colors are distinguishable by eye, without any of them sounding like an
- *  alarm in a quiet treatment room. Scales with that tone's Settings volume. */
+/** Gentle enough not to sound like an alarm in a quiet treatment room.
+ *  Scales with the Settings volume. */
 function playPattern(tone: CueTone) {
   const ctx = context()
   if (ctx.state !== 'running') return
   const start = ctx.currentTime + 0.025
   const peak = REFERENCE_PEAK[tone] * Math.min(1, Math.max(0, getVolume(tone) / 100))
 
-  if (tone === 'next') {
-    // Two low, consonant notes read as a transition.
-    note(ctx, 392, start, 0.48, peak)
-    note(ctx, 523.25, start + 0.18, 0.58, peak * 0.82)
-  } else if (tone === 'love') {
-    // A warmer, rising two-note lift for positive feedback.
-    note(ctx, 523.25, start, 0.34, peak)
-    note(ctx, 659.25, start + 0.12, 0.42, peak * 0.86)
-  } else if (tone === 'flag') {
-    // Lower and single-note — acknowledges without sounding negative.
-    note(ctx, 329.63, start, 0.4, peak)
-  } else {
-    // pressure — a neutral, unobtrusive single blip.
-    note(ctx, 440, start, 0.42, peak)
-  }
+  // Two low, consonant notes read as a transition.
+  note(ctx, 392, start, 0.48, peak)
+  note(ctx, 523.25, start + 0.18, 0.58, peak * 0.82)
 }
 
 async function playCustomTone(tone: CueTone): Promise<void> {
@@ -106,11 +89,10 @@ async function playCustomTone(tone: CueTone): Promise<void> {
 }
 
 export function playCueSound(cue: AmbientCue) {
-  const mode = getCueSoundMode()
-  if (mode === 'off' || (mode === 'transitions' && cue.kind !== 'timer')) return
+  if (getCueSoundMode() === 'off') return
   if (hasCustomSound(cue.tone)) {
     void playCustomTone(cue.tone).catch(() => {
-      // Fall back silently — the visual glow is the primary signal either way.
+      // Fall back silently — the visual glow is the primary cue either way.
     })
     return
   }
@@ -140,7 +122,7 @@ export async function previewCueSound(mode: CueSoundMode) {
   try {
     const ctx = context()
     if (ctx.state === 'suspended') await ctx.resume()
-    playPattern(mode === 'all' ? 'pressure' : 'next')
+    playPattern('next')
   } catch {
     // Settings still persist even on a browser that cannot create an audio context.
   }

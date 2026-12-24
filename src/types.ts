@@ -46,8 +46,11 @@ export interface ClientProfile {
   }
 }
 
-export type PreferenceEventType = 'pressure_up' | 'pressure_down' | 'loved' | 'flagged'
-
+/**
+ * Read-only history from the retired client remote. Nothing creates these any
+ * more; they are kept so sessions recorded before SessionRecord existed still
+ * appear in the Client Log.
+ */
 export interface PreferenceEvent {
   id: string
   timestamp: number
@@ -57,8 +60,7 @@ export interface PreferenceEvent {
   sectionName: string
   /** Snapshotted so long-term insights survive routine edits or deletion. */
   bodyZone?: BodyZone
-  type: PreferenceEventType
-  /** 1 = short rotation, 2 = medium, 3 = long. Always 1 for loved/flagged. */
+  type: 'pressure_up' | 'pressure_down' | 'loved' | 'flagged'
   magnitude: number
 }
 
@@ -82,16 +84,15 @@ export interface ActiveSession {
   started: boolean
 }
 
-/** Drives the glow colour, so the kind of alert reads peripherally without being read. */
-export type CueTone = 'pressure' | 'love' | 'flag' | 'next'
+/** Drives the glow colour. Section changes are the only live cue. */
+export type CueTone = 'next'
 
 export interface AmbientCue {
   id: string
-  kind: 'preference' | 'timer'
   tone: CueTone
   message: string
   createdAt: number
-  /** Repeats of the same signal fold into one cue rather than queueing up. */
+  /** Repeats of the same cue fold into one rather than queueing up. */
   count: number
 }
 

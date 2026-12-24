@@ -1,16 +1,13 @@
 import { createContext, useContext, useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import { loadJSON, saveJSON } from '../lib/storage'
-import { getCueLabel } from '../lib/cueLabels'
 import { buildDefaultTemplates, buildEightyMinuteTemplate, newSectionId, newTemplateId } from './defaultTemplates'
 import type {
   ActiveSession,
   AmbientCue,
   CalendarLink,
   ClientProfile,
-  CueTone,
   PreferenceEvent,
-  PreferenceEventType,
   SectionTemplate,
   SessionNote,
   SessionRecord,
@@ -91,10 +88,8 @@ interface AppState {
   endSession: () => void
   extendCurrentSection: (extraSec: number) => void
   updateRuntimeSections: (sections: SectionTemplate[]) => void
-  logPreferenceEvent: (type: PreferenceEventType, magnitude?: number) => void
   dismissAmbientCue: (cueId: string) => void
   pushAmbientCue: (cue: Omit<AmbientCue, 'id' | 'createdAt' | 'count'>) => void
-  eventsForSession: (instanceId: string) => PreferenceEvent[]
   linkCalendarEvent: (googleEventId: string, clientId: string, templateId?: string) => void
   unlinkCalendarEvent: (googleEventId: string) => void
   setSessionNote: (sessionInstanceId: string, text: string) => void
@@ -135,7 +130,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   )
   const [sessionNotes, setSessionNotes] = useState<SessionNote[]>(() => loadJSON('sessionNotes', []))
   const [sessionRecords, setSessionRecords] = useState<SessionRecord[]>(() => loadJSON('sessionRecords', []))
-  /** Increments on every signal, including repeats folded into an existing cue,
+  /** Increments on every cue, including repeats folded into an existing cue,
    *  so the glow can re-flash even when no new cue was added. */
   const [cueBump, setCueBump] = useState(0)
 
@@ -199,9 +194,10 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   }
 
   function deleteClient(clientId: string) {
-    const orphanedInstanceIds = new Set(
-      events.filter((e) => e.clientId === clientId).map((e) => e.sessionInstanceId),
-    )
+    const orphanedInstanceIds = new Set([
+      ...sessionRecords.filter((record) => record.clientId === clientId).map((record) => record.id),
+      ...events.filter((e) => e.clientId === clientId).map((e) => e.sessionInstanceId),
+    ])
     setClients((prev) => prev.filter((c) => c.id !== clientId))
     setEvents((prev) => prev.filter((e) => e.clientId !== clientId))
     setSessionNotes((prev) => prev.filter((n) => !orphanedInstanceIds.has(n.sessionInstanceId)))
@@ -373,9 +369,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     setAmbientCues([])
   }
 
-  // Repeats of the same signal fold into the existing cue instead of stacking:
-  // a client turning the dial up five times is one request, not five
-  // notifications to tap away.
+  // Repeats of the same cue fold into the existing one instead of stacking.
   function pushAmbientCue(cue: Omit<AmbientCue, 'id' | 'createdAt' | 'count'>) {
     setCueBump((n) => n + 1)
     setAmbientCues((prev) => {
@@ -392,43 +386,6 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
 
   function dismissAmbientCue(cueId: string) {
     setAmbientCues((prev) => prev.filter((c) => c.id !== cueId))
-  }
-
-  // Reads activeSession directly rather than through a setActiveSession
-  // updater: updaters must be pure, and doing the logging inside one made React
-  // run it twice, double-counting every signal.
-  function logPreferenceEvent(type: PreferenceEventType, magnitude = 1) {
-    if (!activeSession) return
-    const section = activeSession.sections[activeSession.currentSectionIndex]
-    if (!section) return
-
-    const event: PreferenceEvent = {
-      id: makeCueId(),
-      timestamp: Date.now(),
-      sessionInstanceId: activeSession.instanceId,
-      clientId: activeSession.clientId,
-      sectionId: section.id,
-      sectionName: section.name,
-      bodyZone: section.bodyZone,
-      type,
-      magnitude,
-    }
-    setEvents((prev) => [...prev, event])
-
-    // Tone is fixed per signal (drives the glow color); the message text is
-    // customizable in Settings and kept short on purpose — read at a glance
-    // from across the table, not studied.
-    const tones: Record<PreferenceEventType, CueTone> = {
-      pressure_up: 'pressure',
-      pressure_down: 'pressure',
-      loved: 'love',
-      flagged: 'flag',
-    }
-    pushAmbientCue({ kind: 'preference', tone: tones[type], message: getCueLabel(type) })
-  }
-
-  function eventsForSession(instanceId: string) {
-    return events.filter((e) => e.sessionInstanceId === instanceId)
   }
 
   function linkCalendarEvent(googleEventId: string, clientId: string, templateId?: string) {
@@ -476,8 +433,9 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       actualSections,
     }
     setSessionRecords((prev) => {
-      const existing = prev.find((item) => item.id === record.id)
-      if (existing) return prev.map((item) => item.id === record.id ? { ...record, completedAt: existing.completedAt, outtake: existing.outtake } : item)
+      // The first write is taken at the moment the session ends. Leaving the
+      // closeout screens calls this again; it must not count that time as treatment.
+      if (prev.some((item) => item.id === record.id)) return prev
       return [...prev, record]
     })
   }
@@ -526,10 +484,8 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       endSession,
       extendCurrentSection,
       updateRuntimeSections,
-      logPreferenceEvent,
       dismissAmbientCue,
       pushAmbientCue,
-      eventsForSession,
       linkCalendarEvent,
       unlinkCalendarEvent,
       setSessionNote,

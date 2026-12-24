@@ -7,8 +7,6 @@ import { AppStateProvider } from './state/AppStateContext'
 import { applyAccent, getStoredAccent } from './lib/theme'
 import { completeAuthFromUrl } from './lib/spotify'
 import { completeAuthFromUrl as completeGoogleAuthFromUrl } from './lib/googleCalendar'
-import { bluetoothRemote } from './lib/bluetoothRemote'
-import { startBleDispatch } from './lib/bleMapping'
 import { primeChime } from './lib/chime'
 import { primeCueAudio } from './lib/cueSound'
 
@@ -19,13 +17,6 @@ document.addEventListener('pointerdown', () => {
   void primeChime()
   void primeCueAudio()
 }, { once: true })
-// Translates raw BLE notifications into remote-control events app-wide, not
-// just while the live session screen is mounted — the connection is meant
-// to hold across an entire shift, not just one open tab of the app.
-startBleDispatch()
-// Fire-and-forget: reconnects to a previously-paired remote without asking
-// again, if the browser still remembers it. Never blocks first paint.
-void bluetoothRemote.tryAutoReconnect()
 
 // Spotify and Google Calendar both send the browser back here with
 // ?code=…; each checks its own stashed `state` before acting, so only the

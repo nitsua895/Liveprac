@@ -1,12 +1,14 @@
 # Liveprac product source of truth
 
-Last updated: 2026-09-21
+Last updated: 2026-12-24
 
 This document is the durable product reference for human contributors and AI coding agents. GitHub Issues describe executable work; this file defines why the product exists, the behavioral rules that must not regress, and the order of priorities. When an issue or implementation conflicts with this document, resolve the conflict explicitly before merging.
 
 ## Product promise
 
-Liveprac is a calm, hands-free session conductor for massage practitioners. It reduces mental load during treatment, makes client feedback visible without disrupting touch, and turns what happened during a session into useful context for the next visit.
+Liveprac is a calm, hands-free session conductor for massage practitioners. It reduces mental load during treatment and turns what happened during a session into useful context for the next visit.
+
+Liveprac is for the practitioner. Clients only touch it for optional intake before a session and optional checkout after it. There is no client remote and no client input during treatment.
 
 The app is not trying to become a complete scheduling, payments, insurance, or medical-record system.
 
@@ -15,7 +17,7 @@ The app is not trying to become a complete scheduling, payments, insurance, or m
 - Flagship: iPad in landscape, viewed from several feet away in a dark room.
 - Fully supported: iPad portrait, mobile portrait and landscape, and desktop.
 - The practitioner may have occupied hands. Automatic behavior is the default; controls are overrides.
-- The interface should remain calm while making time-sensitive feedback unmistakable in peripheral vision.
+- The interface should remain calm while making section changes unmistakable in peripheral vision.
 
 ## Non-negotiable session rules
 
@@ -23,7 +25,7 @@ The app is not trying to become a complete scheduling, payments, insurance, or m
 2. Skips, backtracking, and section time adjustments redistribute the remaining appointment; they do not change the appointment deadline.
 3. Sections advance automatically. A practitioner can override with minimal controls.
 4. The session must recover correctly after refresh or foreground/background transitions.
-5. Client cues never require dismissal. They hold long enough to notice, then fade; their event remains recorded.
+5. Cues never require dismissal. They hold long enough to notice, then fade.
 6. The timeline shows sections and time allocation without decorative body icons. The active zone icon belongs in the dial.
 7. Spotify is a compact control and handoff surface, not a Spotify replacement.
 8. Touch targets, contrast, and essential type must work from a distance and across orientations.
@@ -36,20 +38,19 @@ The app is not trying to become a complete scheduling, payments, insurance, or m
 - **Base routine:** reusable, client-independent starting structure.
 - **Client plan:** an explicitly saved copy for one client. It does not remain linked to its base routine.
 - **Today’s plan:** the appointment snapshot. Pre-session and live edits apply only to this visit.
-- **Session record:** durable planned-versus-actual allocation, feedback events, checkout, and practitioner notes.
+- **Session record:** durable planned-versus-actual allocation, checkout, and practitioner notes.
 
 The UI should use plain-language actions (`Edit today`, `Save for next time`) rather than requiring practitioners to understand this data model.
 
 ## Current priority
 
-Shelby will use Liveprac in real sessions during the week of 2026-09-21. Austin is also testing the physical remote beginning this week. Field reliability and legibility outrank feature breadth.
+Prove the practitioner timer in real sessions. Field reliability and legibility outrank feature breadth.
 
 ### P0 — field test and confidence
 
 - Show the fixed `Ends <time>` value beside the session identity.
-- Validate the Bluetooth/HID remote and capture the actual mappings and battery behavior on iPad.
 - Validate exact appointment completion, reload recovery, screen wake behavior, sounds, and cues in real sessions.
-- Record confusion, manual corrections, missed signals, and device/orientation failures as GitHub Issues.
+- Record confusion, manual corrections, missed cues, and device/orientation failures as GitHub Issues.
 
 ### P1 — pre-session launchpad and client continuity
 
@@ -58,15 +59,15 @@ Shelby will use Liveprac in real sessions during the week of 2026-09-21. Austin 
 - Planned focus areas.
 - Contraindication reminders.
 - Temperature preference.
-- Zone-level pressure tendencies averaged per session.
-- Remote connection/battery, wake-lock, and cue readiness.
+- Preferred pressure by body zone, from client intake.
+- Wake-lock and cue readiness.
 - One explicit Start session action.
 - Every appointment enters this launchpad before its timer begins.
 
 ### P2 — complete the core loop
 
-- Ensure every completed session has a durable record, even when no feedback event occurred.
-- Post-session summary of plan versus actual allocation, cues, and notes.
+- Ensure every completed session has a durable record.
+- Post-session summary of plan versus actual allocation, checkout, and notes.
 - Suggested adjustments for the next routine, always approved by the practitioner.
 - Faster routine duplication and editing.
 - Optional same-iPad client intake and checkout, isolated behind a practitioner PIN privacy curtain.
@@ -91,18 +92,15 @@ The PIN is only a same-device privacy curtain. It is not authentication or encry
 
 ### P4 — differentiation and growth
 
-- Client-facing remote or discreet feedback surface.
 - Calendar/practice-management integrations.
 - Team templates and clinic accounts.
 - Trends that are actionable during preparation, not analytics for their own sake.
 
 ## Preference interpretation
 
-- Pressure is calculated by body zone.
-- First calculate the net request for a zone within each session, then average those session-level values over time. This prevents one long or button-heavy visit from overwhelming the client's broader history.
-- Positive values mean a tendency toward more pressure; negative values mean less.
-- Show the number of observed sessions so the practitioner can distinguish a weak signal from an established preference.
-- Temperature is currently a simple explicit preference: cooler, neutral, or warmer. Do not infer it from unrelated events.
+- Pressure is what the client states at intake: lighter, moderate, or firmer for each body zone. Do not infer it.
+- Checkout pressure feedback describes one visit and stays with that session's record.
+- Temperature is currently a simple explicit preference: cooler, neutral, or warmer.
 
 ## Backlog discipline
 

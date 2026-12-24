@@ -1,10 +1,6 @@
 /**
- * Keeps the screen on while active. Backgrounding/locking the screen during
- * an 8-10 hour shift is the single biggest threat to BLE staying connected —
- * Android will throttle or suspend a backgrounded tab's radio activity, and
- * a locked screen makes that worse. This doesn't make the connection
- * bulletproof (nothing does, over a full shift, on a web page), but it
- * removes the most common cause of a dropped remote mid-session.
+ * Keeps the screen on while active, so the timer stays readable for a whole
+ * appointment without anyone having to touch the iPad.
  */
 let sentinel: WakeLockSentinel | null = null
 

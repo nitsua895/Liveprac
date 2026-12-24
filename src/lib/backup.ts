@@ -16,8 +16,6 @@ const DATA_KEYS = [
   'events',
   'calendarLinks',
   'sessionNotes',
-  'bleMappings',
-  'gamepadMappings',
 ]
 
 export function exportData(): void {
