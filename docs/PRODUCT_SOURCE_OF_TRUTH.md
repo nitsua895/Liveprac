@@ -28,7 +28,7 @@ The app is not trying to become a complete scheduling, payments, insurance, or m
 5. Cues never require dismissal. They hold long enough to notice, then fade.
 6. The timeline shows sections and time allocation without decorative body icons. The active zone icon belongs in the dial.
 7. Spotify is a compact control and handoff surface, not a Spotify replacement.
-8. Touch targets, contrast, and essential type must work from a distance and across orientations.
+8. Touch targets, contrast, and essential type must work from a distance and across orientations. The current section, its time, and the next section are the largest text on screen; a long plan never shrinks them to fit.
 9. Appointment and live-session edits affect today's snapshot only. They never silently rewrite a base routine or client plan.
 10. A client's future plan changes only through an explicit practitioner action such as `Save today’s plan for next time`.
 

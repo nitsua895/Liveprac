@@ -399,7 +399,7 @@ export function LiveSession() {
               <span className="dial-zone">
                 <BodyZoneDiagram activeZone={section.bodyZone} size={42} />
               </span>
-              <span className="dial-section-name">{section.name}</span>
+              <span className="dial-section-name" data-long={section.name.length > 10 ? 'true' : undefined}>{section.name}</span>
               <span
                 className={`session-primary-time font-mono tabular-nums ${
                   displayedSectionRemainingSec < 0 ? 'text-red-400' : 'text-neutral-50'
@@ -441,6 +441,16 @@ export function LiveSession() {
         {/* Keep the two actions used during treatment beside the timer. */}
         <div className="session-controls flex flex-col items-stretch gap-3">
           {section.notes?.trim() && <SectionNotes notes={section.notes} />}
+          {/* Read from across the room, so this repeats what the timeline says
+              at a size the timeline has no space for. */}
+          <div
+            className="up-next-card"
+            data-approaching={activeSession.started && displayedSectionRemainingSec <= warningSec ? 'true' : undefined}
+          >
+            <p className="up-next-label">{nextSection ? 'Next' : 'Last section'}</p>
+            <p className="up-next-name" data-long={nextSection && nextSection.name.length > 16 ? 'true' : undefined}>{nextSection ? nextSection.name : `Ends ${endsAt}`}</p>
+            {nextSection && <p className="up-next-time">{Math.max(1, Math.round(nextSection.durationSec / 60))} min</p>}
+          </div>
           <button
             type="button"
             onClick={() => {

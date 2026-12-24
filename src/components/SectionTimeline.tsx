@@ -53,6 +53,7 @@ export function SectionTimeline({
             aria-current={isCurrent ? 'step' : undefined}
             title={section.name}
             data-next={isNext && approaching ? 'true' : undefined}
+            data-done={index < currentIndex ? 'true' : undefined}
             className={`flex min-w-0 flex-1 flex-col rounded-xl px-1.5 py-2 ${
               isCurrent ? 'bg-accent-900/35' : ''
             }`}
@@ -78,7 +79,7 @@ export function SectionTimeline({
               {section.name}
             </p>
             <span className="timeline-section-time mt-1 text-center font-mono text-xs font-medium tabular-nums text-neutral-400">
-              {isCurrent ? 'Now · ' : isNext && approaching ? 'Next · ' : ''}{formatAllocation(section.durationSec)}
+              {formatAllocation(section.durationSec)}
             </span>
           </div>
         )
@@ -88,8 +89,7 @@ export function SectionTimeline({
 }
 
 function formatAllocation(seconds: number) {
-  const rounded = Math.max(0, Math.round(seconds))
-  const minutes = Math.floor(rounded / 60)
-  const remainder = rounded % 60
-  return remainder ? `${minutes}:${String(remainder).padStart(2, '0')}` : `${minutes}m`
+  // Whole minutes only: rebalancing leaves odd seconds that are noise from a distance.
+  if (seconds < 30) return '<1m'
+  return `${Math.round(seconds / 60)}m`
 }
